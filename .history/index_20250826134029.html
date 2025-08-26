@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Travel Agency Dashboard</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 2rem; }
+        .dashboard-metric { border: 1px solid #ccc; padding: 1rem; margin-bottom: 1rem; }
+        h4 { margin-top: 0; }
+        table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+        th, td { padding: 8px; text-align: left; border-bottom: 1px solid #ddd; }
+        th { background-color: #f2f2f2; }
+    </style>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
+</head>
+<body>
+    <h1>Financial Dashboard</h1>
+    
+    <div id="loading-message">Loading data...</div>
+    
+    <div id="dashboard-container" style="display:none;">
+        <div class="dashboard-metric">
+            <h4>Total Revenue (This Month)</h4>
+            <p id="total-revenue-value">$0.00</p>
+        </div>
+        <div class="dashboard-metric">
+            <h4>Total Expenses (This Month)</h4>
+            <p id="total-expenses-value">$0.00</p>
+        </div>
+        <div class="dashboard-metric">
+            <h4>Net Profit (This Month)</h4>
+            <p id="net-profit-value">$0.00</p>
+        </div>
+
+        <hr>
+
+        <section id="recent-trips-section">
+            <h2>Recent Trips</h2>
+            <div id="loading-trips-message">Loading recent trips...</div>
+            <table id="trips-table" style="display:none;">
+                <thead>
+                    <tr>
+                        <th>Trip Name</th>
+                        <th>Profit</th>
+                    </tr>
+                </thead>
+                <tbody id="trips-list">
+                    </tbody>
+            </table>
+        </section>
+        <hr>
+
+        <section>
+            <h2>Add a New Trip</h2>
+            <form id="add-trip-form">
+                <label for="trip-name">Trip Name:</label><br>
+                <input type="text" id="trip-name" name="trip-name" required><br><br>
+                
+                <label for="start-date">Start Date:</label><br>
+                <input type="date" id="start-date" name="start-date" required><br><br>
+
+                <label for="end-date">End Date:</label><br>
+                <input type="date" id="end-date" name="end-date" required><br><br>
+
+                <label for="num-travelers">Number of Travelers:</label><br>
+                <input type="number" id="num-travelers" name="num-travelers" required><br><br>
+
+                <label for="quoted-price">Quoted Price per Person ($):</label><br>
+                <input type="number" id="quoted-price" name="quoted-price" step="0.01" required><br><br>
+
+                <button type="submit">Add Trip</button>
+            </form>
+        </section>
+
+        <hr>
+
+        <section>
+            <h2>Add a New Transaction</h2>
+            <form id="add-transaction-form">
+                <label for="transaction-type">Type:</label><br>
+                <select id="transaction-type" name="transaction-type">
+                    <option value="expense">Expense</option>
+                    <option value="income">Income</option>
+                </select><br><br>
+
+                <label for="transaction-amount">Amount ($):</label><br>
+                <input type="number" id="transaction-amount" name="transaction-amount" step="0.01" required><br><br>
+
+                <label for="transaction-category">Category:</label><br>
+                <input type="text" id="transaction-category" name="transaction-category" placeholder="e.g., flights, hotel, payment" required><br><br>
+                
+                <label for="transaction-date">Date:</label><br>
+                <input type="date" id="transaction-date" name="transaction-date" required><br><br>
+
+                <label for="trip-link">Link to Trip:</label><br>
+                <select id="trip-link" name="trip-link">
+                    </select><br><br>
+
+                <button type="submit">Add Transaction</button>
+            </form>
+        </section>
+    </div>
+    
+    <script>
+        // Your Firebase configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyAQhXGWhfb4nH6LTVvTIEMA5GcE8JpFWK0",
+            authDomain: "travelagency-3648b.firebaseapp.com",
+            projectId: "travelagency-3648b",
+            storageBucket: "travelagency-3648b.firebasestorage.app",
+            messagingSenderId: "80753961220",
+            appId: "1:80753961220:web:568cb5c82709b120bbc851",
+        };
+
+        // Initialize Firebase
+        const app = firebase.initializeApp(firebaseConfig);
+        const db = app.firestore();
+
+        // Function to get and display Dashboard Metrics
+        async function getDashboardMetrics() {
+            try {
+                const today = new Date();
+                const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+                const lastDayOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+
+                const transactionsRef = db.collection("transactions");
+                const q = transactionsRef.where("date", ">=", firstDayOfMonth).where("date", "<=", lastDayOfMonth);
+                const querySnapshot = await q.get();
+
+                let totalRevenue = 0;
+                let totalExpenses = 0;
+
+                querySnapshot.forEach((doc) => {
+                    const transaction = doc.data();
+                    if (transaction.type === "income") {
+                        totalRevenue += transaction.amount;
+                    } else if (transaction.type === "expense") {
+                        totalExpenses += transaction.amount;
+                    }
+                });
+
+                const netProfit = totalRevenue - totalExpenses;
+
+                document.getElementById('total-revenue-value').textContent = `$${totalRevenue.toFixed(2)}`;
+                document.getElementById('total-expenses-value').textContent = `$${totalExpenses.toFixed(2)}`;
+                document.getElementById('net-profit-value').textContent = `$${netProfit.toFixed(2)}`;
+
+            } catch (e) {
+                console.error("Error getting dashboard metrics:", e);
+                throw new Error("Failed to load metrics.");
+            }
+        }
+
+        // Function to get and display Recent Trips
+        async function getRecentTrips() {
+            try {
+                const tripsRef = db.collection("trips");
+                const recentTripsQuery = tripsRef.orderBy("startDate", "desc").limit(5);
+                const querySnapshot = await recentTripsQuery.get();
+
+                const tripsList = document.getElementById('trips-list');
+                const loadingMessage = document.getElementById('loading-trips-message');
+                const tripsTable = document.getElementById('trips-table');
+
+                if (querySnapshot.empty) {
+                    loadingMessage.textContent = 'No trips found.';
+                    return;
+                }
+
+                for (const doc of querySnapshot.docs) {
+                    const trip = doc.data();
+                    const tripId = doc.id;
+
+                    const transactionsRef = db.collection("transactions");
+                    const transactionsQuery = transactionsRef.where("tripId", "==", tripId);
+                    const transactionsSnapshot = await transactionsQuery.get();
+
+                    let totalIncome = 0;
+                    let totalExpenses = 0;
+
+                    transactionsSnapshot.forEach(transDoc => {
+                        const transaction = transDoc.data();
+                        if (transaction.type === 'income') {
+                            totalIncome += transaction.amount;
+                        } else if (transaction.type === 'expense') {
+                            totalExpenses += transaction.amount;
+                        }
+                    });
+
+                    const netProfit = totalIncome - totalExpenses;
+
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>${trip.tripName}</td>
+                        <td>$${netProfit.toFixed(2)}</td>
+                    `;
+                    tripsList.appendChild(row);
+                }
+
+                loadingMessage.style.display = 'none';
+                tripsTable.style.display = 'table';
+
+            } catch (e) {
+                console.error("Error getting recent trips:", e);
+                throw new Error("Failed to load trip data.");
+            }
+        }
+
+        // --- Function to populate the Trip Link dropdown ---
+        async function populateTripDropdown() {
+            try {
+                const tripsRef = db.collection("trips");
+                const querySnapshot = await tripsRef.orderBy("startDate", "desc").get();
+                
+                const selectElement = document.getElementById('trip-link');
+                selectElement.innerHTML = ''; // Clear existing options
+
+                querySnapshot.forEach(doc => {
+                    const trip = doc.data();
+                    const option = document.createElement('option');
+                    option.value = doc.id;
+                    option.textContent = trip.tripName;
+                    selectElement.appendChild(option);
+                });
+
+            } catch (e) {
+                console.error("Error populating trip dropdown:", e);
+            }
+        }
+
+        // --- Function to add a new trip to Firestore ---
+        async function addTrip(event) {
+            event.preventDefault(); // Prevents the page from reloading
+
+            const tripForm = document.getElementById('add-trip-form');
+            const tripData = {
+                tripName: tripForm['trip-name'].value,
+                startDate: new Date(tripForm['start-date'].value),
+                endDate: new Date(tripForm['end-date'].value),
+                numTravelers: Number(tripForm['num-travelers'].value),
+                quotedPrice: Number(tripForm['quoted-price'].value)
+            };
+            
+            try {
+                await db.collection("trips").add(tripData);
+                alert("Trip added successfully!");
+                tripForm.reset(); // Clear the form
+                // Re-run the dashboard functions to update the display
+                await main();
+                
+            } catch (e) {
+                console.error("Error adding trip:", e);
+                alert("Failed to add trip. Check the console for details.");
+            }
+        }
+
+        // --- Function to add a new transaction to Firestore ---
+        async function addTransaction(event) {
+            event.preventDefault();
+
+            const transactionForm = document.getElementById('add-transaction-form');
+            const transactionData = {
+                type: transactionForm['transaction-type'].value,
+                amount: Number(transactionForm['transaction-amount'].value),
+                category: transactionForm['transaction-category'].value,
+                date: new Date(transactionForm['transaction-date'].value),
+                tripId: transactionForm['trip-link'].value
+            };
+
+            try {
+                await db.collection("transactions").add(transactionData);
+                alert("Transaction added successfully!");
+                transactionForm.reset();
+                await main();
+                
+            } catch (e) {
+                console.error("Error adding transaction:", e);
+                alert("Failed to add transaction. Check the console for details.");
+            }
+        }
+
+        // Main function to run when the page loads
+        async function main() {
+            try {
+                await getDashboardMetrics();
+                await getRecentTrips();
+                await populateTripDropdown();
+                
+                document.getElementById('loading-message').style.display = 'none';
+                document.getElementById('dashboard-container').style.display = 'block';
+                document.getElementById('add-trip-form').addEventListener('submit', addTrip);
+document.getElementById('add-transaction-form').addEventListener('submit', addTransaction);
+
+            } catch (e) {
+                document.getElementById('loading-message').textContent = 'Failed to load dashboard. Check the console for errors.';
+                console.error(e);
+            }
+        }
+
+        // Run the main function
+        main();
+    </script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Travel Agency Dashboard</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 2rem; }
+        .dashboard-metric { border: 1px solid #ccc; padding: 1rem; margin-bottom: 1rem; }
+        h4 { margin-top: 0; }
+    </style>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
+</head>
+<body>
+    <h1>Financial Dashboard</h1>
+    
+    <div id="loading-message">Loading data...</div>
+    
+    <div id="metrics-container" style="display:none;">
+        <div class="dashboard-metric">
+            <h4>Total Revenue (This Month)</h4>
+            <p id="total-revenue-value">$0.00</p>
+        </div>
+        <div class="dashboard-metric">
+            <h4>Total Expenses (This Month)</h4>
+            <p id="total-expenses-value">$0.00</p>
+        </div>
+        <div class="dashboard-metric">
+            <h4>Net Profit (This Month)</h4>
+            <p id="net-profit-value">$0.00</p>
+        </div>
+    </div>
+    
+    <script>
+        // Your Firebase configuration
+        const firebaseConfig = {
+          apiKey: "AIzaSyAQhXGWhfb4nH6LTVvTIEMA5GcE8JpFWK0",
+        authDomain: "travelagency-3648b.firebaseapp.com",
+        projectId: "travelagency-3648b",
+        storageBucket: "travelagency-3648b.firebasestorage.app",
+        messagingSenderId: "80753961220",
+        appId: "1:80753961220:web:568cb5c82709b120bbc851",
+        };
+
+        // Initialize Firebase
+        const app = firebase.initializeApp(firebaseConfig);
+        const db = app.firestore();
+
+        // Function to get and display Dashboard Metrics
+        async function getDashboardMetrics() {
+          try {
+            const today = new Date();
+            const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+            const lastDayOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+
+            const transactionsRef = db.collection("transactions");
+            const q = transactionsRef.where("date", ">=", firstDayOfMonth).where("date", "<=", lastDayOfMonth);
+            const querySnapshot = await q.get();
+
+            let totalRevenue = 0;
+            let totalExpenses = 0;
+
+            querySnapshot.forEach((doc) => {
+              const transaction = doc.data();
+              if (transaction.type === "income") {
+                totalRevenue += transaction.amount;
+              } else if (transaction.type === "expense") {
+                totalExpenses += transaction.amount;
+              }
+            });
+
+            const netProfit = totalRevenue - totalExpenses;
+
+            // Update the HTML with the calculated values
+            document.getElementById('total-revenue-value').textContent = `$${totalRevenue.toFixed(2)}`;
+            document.getElementById('total-expenses-value').textContent = `$${totalExpenses.toFixed(2)}`;
+            document.getElementById('net-profit-value').textContent = `$${netProfit.toFixed(2)}`;
+
+            // Hide the loading message and show the dashboard
+            document.getElementById('loading-message').style.display = 'none';
+            document.getElementById('metrics-container').style.display = 'block';
+
+          } catch (e) {
+            console.error("Error getting dashboard metrics:", e);
+            document.getElementById('loading-message').textContent = 'Failed to load data. Check the console for errors.';
+          }
+        }
+        
+        // Call the function when the page loads
+        getDashboardMetrics();
+
+    </script>
+</body>
+</html>
